@@ -32,7 +32,7 @@ pub trait XmlTreeSink: TreeSink {
     fn create_cdata_section(&self, contents: StrTendril) -> Self::Handle;
 }
 
-use crate::interface::{self, create_element, AppendNode, Attribute, QualName};
+use crate::interface::{self, create_element_for_token, AppendNode, Attribute, QualName};
 use crate::interface::{AppendText, ExpandedName};
 use crate::tokenizer::{self, EndTag, ProcessResult, StartTag, Tag, TokenSink};
 use crate::tokenizer::{Doctype, EmptyTag, Pi, ShortTag};
@@ -468,21 +468,38 @@ where
         self.sink.append(target, child);
     }
 
+    fn create_element_in_current_node(&self, tag: Tag) -> Handle {
+        let parent = self.current_node().clone();
+        create_element_for_token(
+            &self.sink,
+            tag.name,
+            tag.attrs,
+            false,
+            (&parent, None),
+        )
+    }
+
     fn insert_tag(&self, tag: Tag) -> XmlProcessResult<Handle> {
-        let child = create_element(&self.sink, tag.name, tag.attrs);
+        let child = self.create_element_in_current_node(tag);
         self.insert_appropriately(AppendNode(child.clone()));
         self.add_to_open_elems(child)
     }
 
     fn append_tag(&self, tag: Tag) -> XmlProcessResult<Handle> {
-        let child = create_element(&self.sink, tag.name, tag.attrs);
+        let child = self.create_element_in_current_node(tag);
         self.insert_appropriately(AppendNode(child.clone()));
         self.sink.pop(&child);
         XmlProcessResult::Done
     }
 
     fn append_tag_to_doc(&self, tag: Tag) -> Handle {
-        let child = create_element(&self.sink, tag.name, tag.attrs);
+        let child = create_element_for_token(
+            &self.sink,
+            tag.name,
+            tag.attrs,
+            false,
+            (&self.doc_handle, None),
+        );
 
         self.sink
             .append(&self.doc_handle, AppendNode(child.clone()));

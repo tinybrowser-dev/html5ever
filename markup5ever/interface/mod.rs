@@ -13,7 +13,9 @@ use std::fmt;
 use tendril::StrTendril;
 use web_atoms::{LocalName, Namespace, Prefix};
 
-pub use self::tree_builder::{create_element, AppendNode, AppendText, ElementFlags, NodeOrText};
+pub use self::tree_builder::{
+    create_element, create_element_for_token, AppendNode, AppendText, ElementFlags, NodeOrText,
+};
 pub use self::tree_builder::{ElemName, Tracer, TreeSink};
 pub use self::tree_builder::{LimitedQuirks, NoQuirks, Quirks, QuirksMode};
 

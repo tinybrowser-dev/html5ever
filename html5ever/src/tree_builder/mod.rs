@@ -12,7 +12,9 @@
 pub use crate::interface::{create_element, ElemName, ElementFlags, Tracer, TreeSink};
 pub use crate::interface::{AppendNode, AppendText, Attribute, NodeOrText};
 pub use crate::interface::{LimitedQuirks, NoQuirks, Quirks, QuirksMode};
-pub use markup5ever::interface::tree_builder::create_element_with_flags;
+pub use markup5ever::interface::tree_builder::{
+    create_element_for_token, create_element_with_flags,
+};
 
 use self::types::*;
 
@@ -834,11 +836,12 @@ where
                 };
                 // FIXME: Is there a way to avoid cloning the attributes twice here (once on their
                 // own, once as part of t.clone() above)?
-                let new_element = create_element_with_flags(
+                let new_element = create_element_for_token(
                     &self.sink,
                     QualName::new(None, ns!(html), tag.name.clone()),
                     tag.attrs.clone(),
                     tag.had_duplicate_attributes,
+                    (&common_ancestor, None),
                 );
                 self.open_elems.borrow_mut()[node_index] = new_element.clone();
                 self.active_formatting.borrow_mut()[node_formatting_index] =
@@ -867,11 +870,12 @@ where
             // 15.
             // FIXME: Is there a way to avoid cloning the attributes twice here (once on their own,
             // once as part of t.clone() above)?
-            let new_element = create_element_with_flags(
+            let new_element = create_element_for_token(
                 &self.sink,
                 QualName::new(None, ns!(html), fmt_elem_tag.name.clone()),
                 fmt_elem_tag.attrs.clone(),
                 fmt_elem_tag.had_duplicate_attributes,
+                (&furthest_block, None),
             );
             let new_entry = FormatEntry::Element(new_element.clone(), fmt_elem_tag);
 
@@ -1362,10 +1366,12 @@ where
 
     //§ creating-and-inserting-nodes
     fn create_root(&self, attrs: Vec<Attribute>) {
-        let elem = create_element(
+        let elem = create_element_for_token(
             &self.sink,
             QualName::new(None, ns!(html), local_name!("html")),
             attrs,
+            false,
+            (&self.doc_handle, None),
         );
         self.push(&elem);
         self.sink.append(&self.doc_handle, AppendNode(elem));
@@ -1389,15 +1395,7 @@ where
 
         // Step 7.
         let insertion_point = self.appropriate_place_for_insertion(None);
-        let (node1, node2) = match insertion_point {
-            InsertionPoint::LastChild(ref p) | InsertionPoint::BeforeSibling(ref p) => {
-                (p.clone(), None)
-            },
-            InsertionPoint::TableFosterParenting {
-                ref element,
-                ref prev_element,
-            } => (element.clone(), Some(prev_element.clone())),
-        };
+        let (node1, node2) = insertion_point.nodes();
 
         // Step 12.
         let qname = QualName::new(None, ns, name);
@@ -1411,12 +1409,18 @@ where
 
         // By checking whether the form is associatable first, then creating the element
         // we can avoid cloning the attributes.
-        let elem = create_element_with_flags(&self.sink, qname, attrs, had_duplicate_attributes);
+        let elem = create_element_for_token(
+            &self.sink,
+            qname,
+            attrs,
+            had_duplicate_attributes,
+            (node1, node2),
+        );
 
         if form_is_associatable {
             let form = self.form_elem.borrow().as_ref().unwrap().clone();
             self.sink
-                .associate_with_form(&elem, &form, (&node1, node2.as_ref()));
+                .associate_with_form(&elem, &form, (node1, node2));
         }
 
         self.insert_at(insertion_point, AppendNode(elem.clone()));
@@ -1462,8 +1466,13 @@ where
     ) -> Handle {
         let adjusted_insertion_location = self.appropriate_place_for_insertion(None);
         let qname = QualName::new(None, ns, tag.name.clone());
-        let elem =
-            create_element_with_flags(&self.sink, qname, tag.attrs, tag.had_duplicate_attributes);
+        let elem = create_element_for_token(
+            &self.sink,
+            qname,
+            tag.attrs,
+            tag.had_duplicate_attributes,
+            adjusted_insertion_location.nodes(),
+        );
 
         if !only_add_to_element_stack {
             self.insert_at(adjusted_insertion_location, AppendNode(elem.clone()));

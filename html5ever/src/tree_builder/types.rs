@@ -109,3 +109,17 @@ pub(crate) enum InsertionPoint<Handle> {
         prev_element: Handle,
     },
 }
+
+impl<Handle> InsertionPoint<Handle> {
+    /// The nodes the parent of an element inserted here is found from: the parent
+    /// itself, or the `element` and `prev_element` of a foster parenting location.
+    pub(crate) fn nodes(&self) -> (&Handle, Option<&Handle>) {
+        match self {
+            Self::LastChild(node) | Self::BeforeSibling(node) => (node, None),
+            Self::TableFosterParenting {
+                element,
+                prev_element,
+            } => (element, Some(prev_element)),
+        }
+    }
+}

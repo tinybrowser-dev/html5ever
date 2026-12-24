@@ -19,7 +19,7 @@ use crate::tree_builder::{
     html_elem, ElemName, NodeOrText::AppendNode, StrTendril, Tag, TreeBuilder, TreeSink,
 };
 use crate::QualName;
-use markup5ever::interface::tree_builder::create_element_with_flags;
+use markup5ever::interface::tree_builder::create_element_for_token;
 use markup5ever::{expanded_name, local_name, ns};
 use std::borrow::Cow::Borrowed;
 
@@ -232,16 +232,18 @@ where
                     },
 
                     Token::Tag(tag @ tag!(<script>)) => {
-                        let elem = create_element_with_flags(
+                        let insertion_point = self.appropriate_place_for_insertion(None);
+                        let elem = create_element_for_token(
                             &self.sink,
                             QualName::new(None, ns!(html), local_name!("script")),
                             tag.attrs,
                             tag.had_duplicate_attributes,
+                            insertion_point.nodes(),
                         );
                         if self.is_fragment() {
                             self.sink.mark_script_already_started(&elem);
                         }
-                        self.insert_appropriately(AppendNode(elem.clone()), None);
+                        self.insert_at(insertion_point, AppendNode(elem.clone()));
                         self.open_elems.borrow_mut().push(elem);
                         self.to_raw_text_mode(ScriptData)
                     },

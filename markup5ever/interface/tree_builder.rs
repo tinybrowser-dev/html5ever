@@ -96,6 +96,32 @@ pub fn create_element_with_flags<Sink>(
 where
     Sink: TreeSink,
 {
+    let flags = element_flags(&name, &attrs, had_duplicate_attributes);
+    sink.create_element(name, attrs, flags)
+}
+
+/// Create an element for a token whose intended parent is known.
+///
+/// `intended_parent` is as for [`TreeSink::create_element_for_token`].
+pub fn create_element_for_token<Sink>(
+    sink: &Sink,
+    name: QualName,
+    attrs: Vec<Attribute>,
+    had_duplicate_attributes: bool,
+    intended_parent: (&Sink::Handle, Option<&Sink::Handle>),
+) -> Sink::Handle
+where
+    Sink: TreeSink,
+{
+    let flags = element_flags(&name, &attrs, had_duplicate_attributes);
+    sink.create_element_for_token(name, attrs, flags, intended_parent)
+}
+
+fn element_flags(
+    name: &QualName,
+    attrs: &[Attribute],
+    had_duplicate_attributes: bool,
+) -> ElementFlags {
     let mut flags = ElementFlags::default();
     match name.expanded() {
         expanded_name!(html "template") => flags.template = true,
@@ -109,7 +135,7 @@ where
         _ => {},
     }
     flags.had_duplicate_attributes = had_duplicate_attributes;
-    sink.create_element(name, attrs, flags)
+    flags
 }
 
 /// An abstraction over any type that can represent an element's local name and namespace.
@@ -181,6 +207,24 @@ pub trait TreeSink {
         attrs: Vec<Attribute>,
         flags: ElementFlags,
     ) -> Self::Handle;
+
+    /// Create an element for a token.
+    ///
+    /// The element inherits state, such as its custom element registry, from the
+    /// node it is about to be inserted into. When the insertion point is decided by
+    /// the existence of a parent node, `intended_parent` holds the element whose
+    /// parent is used if it has one, along with the element to be used if it has none.
+    ///
+    /// <https://html.spec.whatwg.org/multipage/#create-an-element-for-the-token>
+    fn create_element_for_token(
+        &self,
+        name: QualName,
+        attrs: Vec<Attribute>,
+        flags: ElementFlags,
+        _intended_parent: (&Self::Handle, Option<&Self::Handle>),
+    ) -> Self::Handle {
+        self.create_element(name, attrs, flags)
+    }
 
     /// Create a comment node.
     fn create_comment(&self, text: StrTendril) -> Self::Handle;
